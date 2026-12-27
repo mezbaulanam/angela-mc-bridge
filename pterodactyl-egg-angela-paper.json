@@ -1,0 +1,72 @@
+{
+  "_comment": "Pterodactyl / Pelican Egg for Paper Minecraft pre-installed with AngelaMCBridge.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-27T15:00:00+00:00",
+  "name": "Paper + AngelaMCBridge",
+  "author": "hello@angelabot.in",
+  "description": "1-click Paper Minecraft server with AngelaMCBridge pre-installed and configured over outbound HTTPS (no open RCON ports required).",
+  "features": ["eula", "java_version", "pid_limit"],
+  "docker_images": {
+    "Java 21": "ghcr.io/pterodactyl/yolks:java_21"
+  },
+  "file_denylist": [],
+  "startup": "java -Xms128M -XX:MaxRAMPercentage=95.0 -Dterminal.jline=false -Dterminal.ansi=true -jar {{SERVER_JARFILE}}",
+  "config": {
+    "files": "{\n    \"server.properties\": {\n        \"parser\": \"properties\",\n        \"find\": {\n            \"server-ip\": \"0.0.0.0\",\n            \"server-port\": \"{{server.build.default.port}}\",\n            \"query.port\": \"{{server.build.default.port}}\"\n        }\n    }\n}",
+    "startup": "{\n    \"done\": \")! For help, type \"\n}",
+    "logs": "{}",
+    "stop": "stop"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -e\ncd /mnt/server\nmkdir -p plugins/AngelaMCBridge\n\n# Download latest Paper jar\nPAPER_VER=\"${MINECRAFT_VERSION}\"\nif [ \"${PAPER_VER}\" = \"latest\" ] || [ -z \"${PAPER_VER}\" ]; then\n  PAPER_VER=$(curl -fsSL https://api.papermc.io/v2/projects/paper | jq -r '.versions[-1]')\nfi\nBUILD=$(curl -fsSL \"https://api.papermc.io/v2/projects/paper/versions/${PAPER_VER}\" | jq -r '.builds[-1]')\ncurl -fsSL \"https://api.papermc.io/v2/projects/paper/versions/${PAPER_VER}/builds/${BUILD}/downloads/paper-${PAPER_VER}-${BUILD}.jar\" -o \"${SERVER_JARFILE}\"\n\n# Install AngelaMCBridge plugin\ncurl -fsSL \"${ANGELA_API_URL}/api/v1/minecraft/bridge/jar/latest\" -o plugins/AngelaMCBridge-1.1.0.jar\n\n# Pre-configure AngelaMCBridge if ANGELA_SERVER_KEY is provided\nif [ -n \"${ANGELA_SERVER_KEY}\" ]; then\n  cat > plugins/AngelaMCBridge/config.yml <<EOF\napi-url: \"${ANGELA_API_URL}\"\nserver-key: \"${ANGELA_SERVER_KEY}\"\nheartbeat-seconds: 15\nedition: \"java\"\nallow-remote-commands: true\nstream-console-logs: true\nevents:\n  player-join: true\n  player-quit: true\n  player-death: true\n  player-chat: true\n  advancement: true\nEOF\nfi\necho \"Install complete!\"",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Minecraft Version",
+      "description": "Paper version to install (e.g. 1.21.4 or latest).",
+      "env_variable": "MINECRAFT_VERSION",
+      "default_value": "latest",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:20",
+      "field_type": "text"
+    },
+    {
+      "name": "Server Jar File",
+      "description": "Filename for the Paper server jar.",
+      "env_variable": "SERVER_JARFILE",
+      "default_value": "server.jar",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|regex:/^([\\w\\d._-]+)(\\.jar)$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Angela API URL",
+      "description": "Angela Bot bridge API URL.",
+      "env_variable": "ANGELA_API_URL",
+      "default_value": "https://api.angelabot.in",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|url|max:180",
+      "field_type": "text"
+    },
+    {
+      "name": "Angela Server Key",
+      "description": "Optional angela_mc_... key from Dashboard -> Minecraft -> Servers. Leave blank to set later with /angela setup.",
+      "env_variable": "ANGELA_SERVER_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:120",
+      "field_type": "text"
+    }
+  ]
+}

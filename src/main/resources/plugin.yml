@@ -4,6 +4,7 @@ main: in.angelabot.bridge.AngelaBridgePlugin
 api-version: '1.20'
 description: Lightweight multi-server Discord bridge plugin for Angela Bot.
 authors: [Angela Bot]
+softdepend: [PlaceholderAPI]
 
 commands:
   angela:

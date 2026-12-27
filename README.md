@@ -10,6 +10,8 @@ Lightweight, zero-RCON companion plugin that connects one or more Minecraft serv
 - **Queued console commands:** Run console commands from Discord `/mc run`, Event Rules, or Store/Economy purchases (can be toggled off with `allow-remote-commands: false`).
 - **Live console log streaming:** Optionally tails `logs/latest.log` to your dashboard's Console tab (`stream-console-logs: true/false`).
 - **No silent auto-updater:** Checks `/api/v1/minecraft/bridge/version` and prints a console notice if a newer release is available.
+- **PlaceholderAPI expansion (optional):** `%angela_linked%`, `%angela_discord_id%`, `%angela_edition%`, and `%angela_connected%` (cached asynchronously — zero main-thread lag).
+- **Pterodactyl / Pelican Egg:** Import `pterodactyl-egg-angela-paper.json` for 1-click Paper + AngelaMCBridge server deployments.
 
 ## Compatibility
 - **Server software:** Paper, Purpur, or Paper-based forks (`1.20.4+`)

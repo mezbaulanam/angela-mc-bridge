@@ -35,7 +35,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Monolithic single-file AngelaMCBridge plugin for Paper / Purpur / Spigot 1.20.4+.
@@ -56,6 +58,7 @@ public final class AngelaBridgePlugin extends JavaPlugin implements Listener, Co
     private String apiUrl;
     private String serverKey;
     private String edition;
+    private final Map<String, String> linkedDiscordCache = new ConcurrentHashMap<>();
     private volatile boolean lastHeartbeatOk = false;
     private volatile String latestAvailableVersion = null;
     private volatile String latestDownloadUrl = null;
@@ -71,6 +74,14 @@ public final class AngelaBridgePlugin extends JavaPlugin implements Listener, Co
         startHeartbeatLoop();
         startLogTailLoop();
         startUpdateCheckLoop();
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            try {
+                new AngelaPlaceholderExpansion(this).register();
+                getLogger().info("PlaceholderAPI expansion registered (%angela_*%).");
+            } catch (Throwable ex) {
+                getLogger().warning("Could not register PlaceholderAPI expansion: " + ex.getMessage());
+            }
+        }
         getLogger().info("AngelaMCBridge enabled.");
     }
 
@@ -406,14 +417,50 @@ public final class AngelaBridgePlugin extends JavaPlugin implements Listener, Co
         return o;
     }
 
+    public String getCachedDiscordId(String uuid) {
+        return uuid == null ? "" : linkedDiscordCache.getOrDefault(uuid.toLowerCase(), "");
+    }
+
+    private void refreshPlayerLinkAsync(String uuid) {
+        if (!isConfigured() || uuid == null || uuid.isBlank()) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(apiUrl + "/api/v1/minecraft/bridge/players/" + uuid))
+                        .timeout(Duration.ofSeconds(6))
+                        .header("X-Angela-MC-Key", serverKey)
+                        .header("User-Agent", "AngelaMCBridge/" + getDescription().getVersion())
+                        .GET()
+                        .build();
+                HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() != 200 || resp.body() == null) return;
+                JsonObject json = gson.fromJson(resp.body(), JsonObject.class);
+                if (json != null && json.has("linked") && json.get("linked").getAsBoolean() && json.has("link") && json.get("link").isJsonObject()) {
+                    JsonObject link = json.getAsJsonObject("link");
+                    if (link.has("discord_id")) {
+                        linkedDiscordCache.put(uuid.toLowerCase(), link.get("discord_id").getAsString());
+                        return;
+                    }
+                }
+                linkedDiscordCache.remove(uuid.toLowerCase());
+            } catch (Throwable ignored) {
+                // Keep prior cache value on transient failures.
+            }
+        });
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
+        refreshPlayerLinkAsync(event.getPlayer().getUniqueId().toString());
         if (!isEventEnabled("player-join")) return;
         sendEventAsync("player_join", basePlayerPayload(event.getPlayer()));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
+        linkedDiscordCache.remove(event.getPlayer().getUniqueId().toString().toLowerCase());
         if (!isEventEnabled("player-quit")) return;
         sendEventAsync("player_quit", basePlayerPayload(event.getPlayer()));
     }
@@ -548,6 +595,12 @@ public final class AngelaBridgePlugin extends JavaPlugin implements Listener, Co
                     boolean ok = res.has("ok") && res.get("ok").getAsBoolean();
                     boolean linked = res.has("linked") && res.get("linked").getAsBoolean();
                     if (ok && linked) {
+                        if (res.has("link") && res.get("link").isJsonObject()) {
+                            JsonObject linkObj = res.getAsJsonObject("link");
+                            if (linkObj.has("discord_id")) {
+                                linkedDiscordCache.put(uuid.toLowerCase(), linkObj.get("discord_id").getAsString());
+                            }
+                        }
                         player.sendMessage(ChatColor.GREEN + "[Angela] Your Minecraft account is now linked to Discord!");
                     } else if (ok && res.has("code")) {
                         String newCode = res.get("code").getAsString();
@@ -566,5 +619,56 @@ public final class AngelaBridgePlugin extends JavaPlugin implements Listener, Co
 
         sender.sendMessage(ChatColor.AQUA + "[Angela] " + ChatColor.WHITE + "Usage: /angela <link [code] | setup <api-url> <server-key> | status | reload>");
         return true;
+    }
+
+    /** Optional PlaceholderAPI expansion (%angela_linked%, %angela_discord_id%, %angela_edition%, %angela_connected%). */
+    private static final class AngelaPlaceholderExpansion extends me.clip.placeholderapi.expansion.PlaceholderExpansion {
+        private final AngelaBridgePlugin plugin;
+
+        AngelaPlaceholderExpansion(AngelaBridgePlugin plugin) {
+            this.plugin = plugin;
+        }
+
+        @Override
+        public String getIdentifier() {
+            return "angela";
+        }
+
+        @Override
+        public String getAuthor() {
+            return "Angela Bot";
+        }
+
+        @Override
+        public String getVersion() {
+            return plugin.getDescription().getVersion();
+        }
+
+        @Override
+        public boolean persist() {
+            return true;
+        }
+
+        @Override
+        public String onRequest(org.bukkit.OfflinePlayer player, String params) {
+            String key = params == null ? "" : params.toLowerCase();
+            if (key.equals("connected")) {
+                return String.valueOf(plugin.isLastHeartbeatOk());
+            }
+            if (key.equals("edition")) {
+                return plugin.getEdition();
+            }
+            if (player == null) {
+                return "";
+            }
+            String discordId = plugin.getCachedDiscordId(player.getUniqueId().toString());
+            if (key.equals("linked")) {
+                return discordId.isEmpty() ? "false" : "true";
+            }
+            if (key.equals("discord_id")) {
+                return discordId;
+            }
+            return null;
+        }
     }
 }
