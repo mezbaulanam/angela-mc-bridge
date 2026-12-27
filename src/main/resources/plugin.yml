@@ -1,0 +1,20 @@
+name: AngelaMCBridge
+version: '${project.version}'
+main: in.angelabot.bridge.AngelaBridgePlugin
+api-version: '1.20'
+description: Lightweight multi-server Discord bridge plugin for Angela Bot.
+authors: [Angela Bot]
+
+commands:
+  angela:
+    description: Angela Bot Minecraft bridge command
+    usage: /angela <link [code] | setup <api-url> <server-key> | status | reload>
+    aliases: [abridge]
+
+permissions:
+  angela.link:
+    description: Allow linking a Minecraft account to Discord
+    default: true
+  angela.admin:
+    description: Allow checking bridge status and reloading config
+    default: op

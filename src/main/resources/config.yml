@@ -1,0 +1,26 @@
+# Angela Bot Minecraft Bridge Configuration
+# Paste the API URL and server key generated in Dashboard -> Minecraft -> Servers,
+# or run /angela setup <api-url> <server-key> directly from your server console.
+
+api-url: "https://api.angelabot.in"
+server-key: "PASTE_ANGELA_MC_KEY_HERE"
+
+# Seconds between status heartbeats & pending command polls (minimum 5).
+heartbeat-seconds: 15
+
+# Edition label sent when players link ("java", "bedrock", or "proxy").
+edition: "java"
+
+# Allow commands queued from Discord (/mc run, rules, Store/Economy) to run on console.
+allow-remote-commands: true
+
+# Stream recent console lines from logs/latest.log to the dashboard Console tab.
+stream-console-logs: true
+
+# Toggle which Minecraft events are forwarded to Angela event rules.
+events:
+  player-join: true
+  player-quit: true
+  player-death: true
+  player-chat: true
+  advancement: true
